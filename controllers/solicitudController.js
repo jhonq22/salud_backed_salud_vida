@@ -148,11 +148,23 @@ const getSolicitudesPendientesPorCentro = async (req, res) => {
                 p.edad,
                 s.tipo_marca_paso_id, s.observacion_general,
                 es.nombre_estatus AS estatus_nombre,
+                cs.descripcion AS centro_salud_nombre,
+                tp.tipo_operacion AS operacion,
+                COALESCE(
+                    tp.tipo_operacion,
+                    CASE
+                        WHEN s.marcapaso = 1 THEN 'Marcapasos'
+                        WHEN s.marcapaso = 0 THEN 'Hemodinamia'
+                        ELSE 'Sin definir'
+                    END
+                ) AS tipo_operacion_nombre,
                 DATE_FORMAT(s.fecha_cita, '%d/%m/%Y') AS fecha_cita,
                 DATE_FORMAT(s.fecha_cita, '%e de %M de %Y') AS fecha_solicitud
             FROM registrar_solicitud_pacientes s
             INNER JOIN pacientes p ON s.paciente_id = p.id
             LEFT JOIN estatus_solicitudes es ON s.estatus_solicitud_id = es.id
+            LEFT JOIN lista_centro_salud cs ON s.centro_salud_id = cs.id
+            LEFT JOIN tipo_operaciones tp ON s.tipo_operacion_id = tp.id
             WHERE s.estatus_solicitud_id IN (1) 
               AND s.centro_salud_id = ?
         `;
@@ -203,16 +215,33 @@ const getSolicitudesOperados = async (req, res) => {
                 p.edad,
                 s.tipo_marca_paso_id,
                 es.nombre_estatus AS estatus_nombre,
+                cs.descripcion AS centro_salud_nombre,
                 rm.primerNombre AS medico_nombre,
                 rm.primerApellido AS medico_apellido,
                 tp.tipo_operacion as operacion,
+                COALESCE(
+                    tp.tipo_operacion,
+                    CASE
+                        WHEN s.marcapaso = 1 THEN 'Marcapasos'
+                        WHEN s.marcapaso = 0 THEN 'Hemodinamia'
+                        ELSE 'Sin definir'
+                    END
+                ) AS tipo_operacion_nombre,
                 DATE_FORMAT(s.fecha_operacion, '%e de %M de %Y') AS fecha_operacion,
                 DATE_FORMAT(s.fecha_operacion, '%d/%m/%Y') AS fecha_intervencion,
+                DATE_FORMAT(
+                    COALESCE(
+                        (SELECT MIN(i.fecha_creacion) FROM indicaciones_implante_nuevos i WHERE i.solicitud_paciente_id = s.id),
+                        s.fecha_actualizacion
+                    ),
+                    '%d/%m/%Y'
+                ) AS fecha_aprobacion,
                 DATE_FORMAT(s.fecha_cita, '%d/%m/%Y') AS fecha_cita,
                 DATE_FORMAT(s.fecha_cita, '%e de %M de %Y') AS fecha_solicitud
             FROM registrar_solicitud_pacientes s
             INNER JOIN pacientes p ON s.paciente_id = p.id
             LEFT JOIN estatus_solicitudes es ON s.estatus_solicitud_id = es.id
+            LEFT JOIN lista_centro_salud cs ON s.centro_salud_id = cs.id
             LEFT JOIN registro_medicos rm ON s.medico_id = rm.id
             LEFT JOIN tipo_operaciones tp ON s.tipo_operacion_id = tp.id
             WHERE s.estatus_solicitud_id IN (3, 6) 
@@ -269,16 +298,27 @@ const getSolicitudesEstatusDinamico = async (req, res) => {
                 p.edad,
                 s.tipo_marca_paso_id,
                 es.nombre_estatus AS estatus_nombre,
+                cs.descripcion AS centro_salud_nombre,
                 rm.primerNombre AS medico_nombre,
                 rm.primerApellido AS medico_apellido,
                 tp.tipo_operacion as operacion,
+                COALESCE(
+                    tp.tipo_operacion,
+                    CASE
+                        WHEN s.marcapaso = 1 THEN 'Marcapasos'
+                        WHEN s.marcapaso = 0 THEN 'Hemodinamia'
+                        ELSE 'Sin definir'
+                    END
+                ) AS tipo_operacion_nombre,
                 DATE_FORMAT(s.fecha_operacion, '%e de %M de %Y') AS fecha_operacion,
                 DATE_FORMAT(s.fecha_operacion, '%d/%m/%Y') AS fecha_intervencion,
+                DATE_FORMAT(s.fecha_actualizacion, '%d/%m/%Y') AS fecha_actualizacion_formateada,
                 DATE_FORMAT(s.fecha_cita, '%d/%m/%Y') AS fecha_cita,
                 DATE_FORMAT(s.fecha_cita, '%e de %M de %Y') AS fecha_solicitud
             FROM registrar_solicitud_pacientes s
             INNER JOIN pacientes p ON s.paciente_id = p.id
             LEFT JOIN estatus_solicitudes es ON s.estatus_solicitud_id = es.id
+            LEFT JOIN lista_centro_salud cs ON s.centro_salud_id = cs.id
             LEFT JOIN registro_medicos rm ON s.medico_id = rm.id
             LEFT JOIN tipo_operaciones tp ON s.tipo_operacion_id = tp.id
             WHERE s.estatus_solicitud_id = ? 
@@ -341,11 +381,28 @@ const getSolicitudesPendientesAreaMedica = async (req, res) => {
                 p.edad,
                 s.tipo_marca_paso_id,
                 es.nombre_estatus AS estatus_nombre,
+                cs.descripcion AS centro_salud_nombre,
+                cs.descripcion AS nombre_hospital,
+                rm.primerNombre AS medico_nombre,
+                rm.primerApellido AS medico_apellido,
+                tp.tipo_operacion AS operacion,
+                COALESCE(
+                    tp.tipo_operacion,
+                    CASE
+                        WHEN s.marcapaso = 1 THEN 'Marcapasos'
+                        WHEN s.marcapaso = 0 THEN 'Hemodinamia'
+                        ELSE 'Sin definir'
+                    END
+                ) AS tipo_operacion_nombre,
+                DATE_FORMAT(s.fecha_operacion, '%d/%m/%Y') AS fecha_intervencion,
                 DATE_FORMAT(s.fecha_cita, '%d/%m/%Y') AS fecha_cita,
                 DATE_FORMAT(s.fecha_cita, '%e de %M de %Y') AS fecha_solicitud
             FROM registrar_solicitud_pacientes s
             INNER JOIN pacientes p ON s.paciente_id = p.id
             LEFT JOIN estatus_solicitudes es ON s.estatus_solicitud_id = es.id
+            LEFT JOIN lista_centro_salud cs ON s.centro_salud_id = cs.id
+            LEFT JOIN registro_medicos rm ON s.medico_id = rm.id
+            LEFT JOIN tipo_operaciones tp ON s.tipo_operacion_id = tp.id
             WHERE s.estatus_solicitud_id IN (6, 5)
             AND s.centro_salud_id = ?
         `;
@@ -411,11 +468,28 @@ const getSolicitudesPendientesAreaMedicaOperados = async (req, res) => {
                 p.edad,
                 s.tipo_marca_paso_id,
                 es.nombre_estatus AS estatus_nombre,
+                cs.descripcion AS centro_salud_nombre,
+                cs.descripcion AS nombre_hospital,
+                rm.primerNombre AS medico_nombre,
+                rm.primerApellido AS medico_apellido,
+                tp.tipo_operacion AS operacion,
+                COALESCE(
+                    tp.tipo_operacion,
+                    CASE
+                        WHEN s.marcapaso = 1 THEN 'Marcapasos'
+                        WHEN s.marcapaso = 0 THEN 'Hemodinamia'
+                        ELSE 'Sin definir'
+                    END
+                ) AS tipo_operacion_nombre,
+                DATE_FORMAT(s.fecha_operacion, '%d/%m/%Y') AS fecha_intervencion,
                 DATE_FORMAT(s.fecha_cita, '%d/%m/%Y') AS fecha_cita,
                 DATE_FORMAT(s.fecha_cita, '%e de %M de %Y') AS fecha_solicitud
             FROM registrar_solicitud_pacientes s
             INNER JOIN pacientes p ON s.paciente_id = p.id
             LEFT JOIN estatus_solicitudes es ON s.estatus_solicitud_id = es.id
+            LEFT JOIN lista_centro_salud cs ON s.centro_salud_id = cs.id
+            LEFT JOIN registro_medicos rm ON s.medico_id = rm.id
+            LEFT JOIN tipo_operaciones tp ON s.tipo_operacion_id = tp.id
             WHERE s.estatus_solicitud_id IN (3)
             AND s.centro_salud_id = ?
         `;
